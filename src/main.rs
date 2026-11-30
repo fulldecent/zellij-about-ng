@@ -250,6 +250,11 @@ impl State {
     }
 
     fn retitle(&mut self) {
+        // Rename needs Change Application State. Caching a rejected title would
+        // skip the rename after the grant.
+        if !self.granted {
+            return;
+        }
         let title = self.about.title();
         if self.titled.as_deref() == Some(title.as_str()) {
             return;
