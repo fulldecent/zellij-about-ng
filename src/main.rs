@@ -8,7 +8,6 @@ use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use zellij_tile::prelude::desktop_integration::{Item, Outcome, Request, Response};
 use zellij_tile::prelude::*;
 
 use crate::chrome::{chrome_from, Chrome};
@@ -21,7 +20,17 @@ mod content;
 mod model;
 mod paint;
 
-const GRANT: &str = "Grant Change Application State.";
+const GRANT: &str = "Grant Read Application State, Change Application State, Open Terminals Or Plugins, Run Actions As User, and Reconfigure.";
+
+fn permissions() -> &'static [PermissionType] {
+    &[
+        PermissionType::ReadApplicationState,
+        PermissionType::ChangeApplicationState,
+        PermissionType::OpenTerminalsOrPlugins,
+        PermissionType::RunActionsAsUser,
+        PermissionType::Reconfigure,
+    ]
+}
 
 #[derive(Default)]
 struct State {
@@ -32,8 +41,6 @@ struct State {
     plugin_id: Option<u32>,
     titled: Option<String>,
     waiting_hide: bool,
-    from_repair: bool,
-    asked_status: bool,
     hits: Vec<Hit>,
 }
 
@@ -44,7 +51,11 @@ impl ZellijPlugin for State {
         self.about = About::from_config(&configuration, nanos());
         self.about.version = get_zellij_version();
         self.plugin_id = Some(get_plugin_ids().plugin_id);
-        request_permission(&[PermissionType::ChangeApplicationState]);
+        // ModeUpdate needs Read Application State. Opening a plugin needs Open
+        // Terminals Or Plugins. The inbox action needs Run Actions As User.
+        // Hiding tips needs Reconfigure. A file: plugin cannot call desktop
+        // integration. That stays with the built-in about plugin.
+        request_permission(permissions());
         subscribe(&[
             EventType::Key,
             EventType::Mouse,
@@ -52,7 +63,6 @@ impl ZellijPlugin for State {
             EventType::PermissionRequestResult,
             EventType::FailedToWriteConfigToDisk,
             EventType::ConfigWasWrittenToDisk,
-            EventType::DesktopIntegration,
         ]);
         set_selectable(true);
     }
@@ -66,8 +76,10 @@ impl ZellijPlugin for State {
                 self.run(effect)
             }
             Event::Mouse(mouse) => self.on_mouse(mouse),
-            Event::DesktopIntegration(json) => self.on_desktop(&json),
             Event::FailedToWriteConfigToDisk(path) => {
+                if !self.waiting_hide {
+                    return false;
+                }
                 self.waiting_hide = false;
                 let mut lines = vec!["Could not save the configuration.".to_owned()];
                 if let Some(path) = path {
@@ -121,21 +133,7 @@ impl State {
         if self.granted && self.notice.as_deref() == Some(GRANT) {
             self.notice = None;
         }
-        if self.granted && self.wants_status() && !self.asked_status {
-            // The first snapshot frame has no grant. Asking before that would
-            // send a command the snapshot host does not answer.
-            request_desktop_integration(&Request::Status);
-            self.asked_status = true;
-        }
         true
-    }
-
-    fn wants_status(&self) -> bool {
-        !self.about.opened_as_tip
-            && !matches!(
-                self.about.screen,
-                Screen::Welcome { .. } | Screen::Repair { .. }
-            )
     }
 
     fn apply_mode(&mut self, info: &ModeInfo) -> bool {
@@ -176,37 +174,9 @@ impl State {
         })
     }
 
-    fn on_desktop(&mut self, json: &str) -> bool {
-        match Response::from_json(json) {
-            Response::Status(status) => {
-                self.about.launcher_installable = status
-                    .item(Item::Launcher)
-                    .is_some_and(|item| item.available && item.changeable && !item.installed);
-                true
-            }
-            Response::Applied(outcomes) => {
-                let close = self.closing_note();
-                self.from_repair = false;
-                self.about
-                    .note(note_title(close), applied_lines(&outcomes), close);
-                true
-            }
-            Response::Error(message) => {
-                let close = self.closing_note();
-                self.from_repair = false;
-                self.about.note(note_title(close), vec![message], close);
-                true
-            }
-            Response::Done(_) => false,
-        }
-    }
-
-    fn closing_note(&self) -> bool {
-        self.from_repair || matches!(self.about.screen, Screen::Repair { .. })
-    }
-
     fn run(&mut self, effect: Effect) -> bool {
         if needs_grant(&effect) && !self.granted {
+            request_permission(permissions());
             self.notice = Some(GRANT.to_owned());
             return true;
         }
@@ -255,17 +225,20 @@ impl State {
                 true
             }
             Effect::InstallLauncher => {
-                self.from_repair = false;
-                request_desktop_integration(&Request::Apply {
-                    install: vec![Item::Launcher],
-                    remove: Vec::new(),
-                    overwrite_binary: false,
-                });
+                // zellij: loads the built-in. A file: plugin cannot change the desktop integration.
+                open_plugin_pane_floating("zellij:about", BTreeMap::new(), None, BTreeMap::new());
                 true
             }
-            Effect::Repair(answer) => {
-                self.from_repair = true;
-                request_desktop_integration(&Request::Repair(answer));
+            Effect::OpenBuiltinRepair => {
+                let (missing, current) = match &self.about.screen {
+                    Screen::Repair { missing, current } => (missing.clone(), current.clone()),
+                    _ => (String::new(), String::new()),
+                };
+                let mut configuration = BTreeMap::new();
+                configuration.insert("page".to_owned(), "repair".to_owned());
+                configuration.insert("missing".to_owned(), missing);
+                configuration.insert("current".to_owned(), current);
+                open_plugin_pane_floating("zellij:about", configuration, None, BTreeMap::new());
                 true
             }
             Effect::HideTips => {
@@ -289,39 +262,6 @@ impl State {
 
 fn needs_grant(effect: &Effect) -> bool {
     !matches!(effect, Effect::None | Effect::Close)
-}
-
-fn note_title(close: bool) -> &'static str {
-    if close {
-        "Zellij Launcher"
-    } else {
-        "About"
-    }
-}
-
-fn applied_lines(outcomes: &[Outcome]) -> Vec<String> {
-    if outcomes.is_empty() {
-        return vec!["Done.".to_owned()];
-    }
-    outcomes
-        .iter()
-        .map(|outcome| {
-            if outcome.message.is_empty() {
-                let verb = if outcome.succeeded {
-                    if outcome.install {
-                        "Installed"
-                    } else {
-                        "Removed"
-                    }
-                } else {
-                    "Could not change"
-                };
-                format!("{verb} {}.", outcome.item.label())
-            } else {
-                outcome.message.clone()
-            }
-        })
-        .collect()
 }
 
 fn nanos() -> u128 {

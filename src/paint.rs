@@ -45,75 +45,26 @@ pub fn paint(
     }
     let footer = 1.min(rows);
     let body_rows = rows - footer;
-    let mut y = 0usize;
-    if let Some(notice) = notice {
-        for wrapped in wrap(notice, cols) {
-            if y >= body_rows {
-                break;
-            }
-            put(
-                &mut lines,
-                y,
-                paint_plain(&wrapped, chrome.alt, chrome.bar, cols),
-            );
-            y += 1;
-        }
-    }
-    for rich in body(about) {
-        if y >= body_rows {
-            break;
-        }
-        if let Some(url) = &rich.url {
-            let shown = fit(&rich.text, cols);
-            put(
-                &mut lines,
-                y,
-                paint_plain(&shown, chrome.alt, chrome.bar, cols),
-            );
-            let text = Text::from(shown).link_substring(url.clone(), url.as_str());
-            overlay.push((text, 0, y));
-            y += 1;
-            continue;
-        }
-        if rich.text.is_empty() {
-            put(
-                &mut lines,
-                y,
-                paint_plain("", chrome.ctrl, chrome.bar, cols),
-            );
-            y += 1;
-            continue;
-        }
-        for wrapped in wrap(&rich.text, cols) {
-            if y >= body_rows {
-                break;
-            }
-            put(
-                &mut lines,
-                y,
-                paint_plain(&wrapped, chrome.ctrl, chrome.bar, cols),
-            );
-            y += 1;
-        }
-    }
-    if y < body_rows && !about.choices().is_empty() {
-        put(
-            &mut lines,
-            y,
-            paint_plain("", chrome.ctrl, chrome.bar, cols),
-        );
-        y += 1;
-    }
     let choices = about.choices();
     let selected = if choices.is_empty() {
         None
     } else {
         Some(about.selection.min(choices.len() - 1))
     };
-    for (index, choice) in choices.iter().enumerate() {
-        if y >= body_rows {
-            break;
+    let prose = prose_rows(about, chrome, cols, notice);
+    let (prose_take, choice_room) = fit_prose_and_choices(prose.len(), choices.len(), body_rows);
+    let mut y = 0usize;
+    for row in prose.into_iter().take(prose_take) {
+        put(&mut lines, y, row.line);
+        if let Some(text) = row.link {
+            overlay.push((text, 0, y));
         }
+        y += 1;
+    }
+    let start = selected
+        .map(|index| window_start(choices.len(), index, choice_room))
+        .unwrap_or(0);
+    for (index, choice) in choices.iter().enumerate().skip(start).take(choice_room) {
         let on = selected == Some(index);
         let (fg, bg) = if on {
             (chrome.selected_fg, chrome.selected_bg)
@@ -145,6 +96,78 @@ pub fn paint(
         hits,
         overlay,
     }
+}
+
+struct Row {
+    line: String,
+    link: Option<Text>,
+}
+
+fn prose_rows(about: &About, chrome: &Chrome, cols: usize, notice: Option<&str>) -> Vec<Row> {
+    let mut rows = Vec::new();
+    if let Some(notice) = notice {
+        for wrapped in wrap(notice, cols) {
+            rows.push(Row {
+                line: paint_plain(&wrapped, chrome.alt, chrome.bar, cols),
+                link: None,
+            });
+        }
+    }
+    for rich in body(about) {
+        if let Some(url) = &rich.url {
+            let shown = fit(&rich.text, cols);
+            let text = if shown.contains(url.as_str()) {
+                Text::from(shown.clone()).link_substring(url.clone(), url.as_str())
+            } else {
+                Text::from(shown.clone()).link_all(url.clone())
+            };
+            rows.push(Row {
+                line: paint_plain(&shown, chrome.alt, chrome.bar, cols),
+                link: Some(text),
+            });
+            continue;
+        }
+        if rich.text.is_empty() {
+            rows.push(Row {
+                line: paint_plain("", chrome.ctrl, chrome.bar, cols),
+                link: None,
+            });
+            continue;
+        }
+        for wrapped in wrap(&rich.text, cols) {
+            rows.push(Row {
+                line: paint_plain(&wrapped, chrome.ctrl, chrome.bar, cols),
+                link: None,
+            });
+        }
+    }
+    if !rows.is_empty() && !about.choices().is_empty() {
+        rows.push(Row {
+            line: paint_plain("", chrome.ctrl, chrome.bar, cols),
+            link: None,
+        });
+    }
+    rows
+}
+
+fn fit_prose_and_choices(
+    prose_len: usize,
+    choice_count: usize,
+    body_rows: usize,
+) -> (usize, usize) {
+    if prose_len + choice_count <= body_rows {
+        return (prose_len, choice_count);
+    }
+    let choice_room = choice_count.min(body_rows);
+    (body_rows.saturating_sub(choice_room), choice_room)
+}
+
+fn window_start(len: usize, selected: usize, room: usize) -> usize {
+    if room == 0 || len <= room {
+        return 0;
+    }
+    let max_start = len - room;
+    selected.saturating_sub(room - 1).min(max_start)
 }
 
 fn body(about: &About) -> Vec<Rich> {
@@ -363,5 +386,31 @@ mod tests {
         let joined = frame.lines.join("\n");
         assert!(joined.contains("Terminal"));
         assert!(joined.contains("ENTER"));
+    }
+
+    #[test]
+    fn a_clipped_url_stays_a_link() {
+        let frame = paint(&About::default(), &Chrome::default(), 20, 40, None);
+        let url = content::changelog_url("");
+        let hex: String = url.bytes().map(|byte| format!("{byte:02x}")).collect();
+        let serialized = frame
+            .overlay
+            .iter()
+            .map(|(text, _, _)| text.serialize())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(serialized.contains(&format!("l{hex}")));
+        assert!(!frame.lines.join("\n").contains(&url));
+    }
+
+    #[test]
+    fn the_selected_choice_stays_on_screen() {
+        let about = About {
+            selection: 4,
+            ..About::default()
+        };
+        let frame = paint(&about, &Chrome::default(), 5, 40, None);
+        assert!(frame.hits.iter().any(|hit| hit.act == Act::Choice(4)));
+        assert!(!frame.hits.iter().any(|hit| hit.act == Act::Choice(0)));
     }
 }

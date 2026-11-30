@@ -69,7 +69,7 @@ This is a [Zellij](https://zellij.dev/) plugin and supports Zellij 0.46 or newer
    }'
    ```
 
-   Grant `Change Application State` when Zellij asks. The window paints before that grant. Setup, settings, the inbox, sessions, the desktop launcher, and hiding tips ask again if the grant is still missing.
+   Grant Read Application State, Change Application State, Open Terminals Or Plugins, Run Actions As User, and Reconfigure when Zellij asks. The window paints before that grant. Setup, settings, the inbox, sessions, the desktop entry, repair, and hiding tips ask again if the grant is still missing.
 
 ## Usage
 
@@ -95,15 +95,15 @@ ESC returns to the list. S opens setup from any of these pages. ENTER runs the s
 
 | Page             | Rows                                                          |
 | ---------------- | ------------------------------------------------------------- |
-| About > Terminal | Open In A Window, Add To App Menu, Setup, and Zellij Terminal |
+| About > Terminal | Open In A Window, Desktop Entry, Setup, and Zellij Terminal   |
 | About > Inbox    | Open Inbox and Attention                                      |
 | About > Previews | Open Sessions                                                 |
 | About > Mouse    | Right-Click Menu and Mouse Bindings                           |
 | About > Settings | Open Settings                                                 |
 
-Open In A Window is listed when this session has a name and Zellij is not the desktop app. Add To App Menu is listed when the desktop launcher can be installed. `W` and `I` are those two rows. The letters are not drawn when the row is absent.
+Open In A Window is listed when this session has a name and Zellij is not the desktop app. `W` is that row. `I` is Desktop Entry. The letter is not drawn when the row is absent.
 
-Open In A Window calls `open_session_terminal` for the current session. Add To App Menu installs the desktop entry. Open Inbox runs `ToggleSessionCard`. Open Sessions opens the `session-manager` alias. Setup and the settings rows open the `configuration` alias. Setup passes `rerun_setup true`. A settings row passes `page` when that page has a name: `zellij_terminal`, `attention`, `right_click_menu`, or `mouse_bindings`. Open Settings passes no page.
+Open In A Window calls `open_session_terminal` for the current session. Desktop Entry and launcher repair open `zellij:about`, the built-in plugin. A plugin loaded from `file:` cannot change the desktop integration. Zellij 0.46.1 ignores that request from any other location. Open Inbox runs `ToggleSessionCard`. Open Sessions opens the `session-manager` alias. Setup and the settings rows open the `configuration` alias. Setup passes `rerun_setup true`. A settings row passes `page` when that page has a name: `zellij_terminal`, `attention`, `right_click_menu`, or `mouse_bindings`. Open Settings passes no page.
 
 The aliases are `configuration` and `session-manager`, not `zellij:configuration` and `zellij:session-manager`. A later plugin registered under those names is the one that opens.
 
@@ -129,14 +129,12 @@ Zellij opens this page with `page window_welcome`. `only_missing_services true` 
 
 Zellij opens this page with `page repair`, plus `missing` and `current`. The question is whether to point the launcher at this copy.
 
-| Key | Action        |
-| --- | ------------- |
-| Y   | Fix           |
-| N   | Not Now       |
-| V   | Never         |
-| ESC | Close         |
+| Key   | Action                                                          |
+| ----- | --------------------------------------------------------------- |
+| ENTER | Open the built-in about plugin with this repair configuration   |
+| ESC   | Close                                                           |
 
-A repair result stays on screen until ESC, which closes the window. A result from Add To App Menu returns to the list on ESC.
+The built-in window is where Fix, Not Now, and Never run.
 
 ### Configuration
 
@@ -151,7 +149,7 @@ A repair result stays on screen until ESC, which closes the window. A result fro
 
 Any other `page` value is the home list. A value other than `true` is false.
 
-After `Change Application State` is granted, the home list asks whether the desktop launcher can be installed. The welcome page, the repair page, and a startup tip do not ask.
+Mode updates, including the session name, require Read Application State. Opening another plugin requires Open Terminals Or Plugins. The inbox requires Run Actions As User. Hiding tips requires Reconfigure. A failed write of the config file is ignored unless Hide Tips is waiting for that write. The host broadcasts that failure to every subscribed plugin.
 
 ## Development
 
@@ -307,7 +305,7 @@ In scope:
 - Hiding later startup tips by saving `show_startup_tips false`
 - Setup, and the settings pages linked from the feature list
 - The window welcome, including the page that lists only missing desktop services
-- Launcher repair, and installing the desktop entry from the terminal page
+- Opening the built-in about plugin for launcher repair and for the desktop entry
 - Opening this session in a desktop window
 - Changelog, sponsor, and documentation links
 

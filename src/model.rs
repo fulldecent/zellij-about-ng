@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 
-use zellij_tile::prelude::desktop_integration::RepairAnswer;
 use zellij_tile::prelude::*;
 
 use crate::content::{self, Feature, FEATURES};
@@ -56,7 +55,7 @@ impl Choice {
             Choice::Inbox => "Open Inbox",
             Choice::Sessions => "Open Sessions",
             Choice::Window => "Open In A Window",
-            Choice::InstallLauncher => "Add To App Menu",
+            Choice::InstallLauncher => "Desktop Entry",
             Choice::Setup => "Setup",
         }
     }
@@ -72,9 +71,6 @@ pub enum Bar {
     Close,
     Back,
     HideTips,
-    Fix,
-    NotNow,
-    Never,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,7 +82,7 @@ pub enum Effect {
     Sessions,
     Window,
     InstallLauncher,
-    Repair(RepairAnswer),
+    OpenBuiltinRepair,
     HideTips,
     None,
 }
@@ -100,7 +96,6 @@ pub struct About {
     pub release_notes: bool,
     pub locked: bool,
     pub in_desktop: bool,
-    pub launcher_installable: bool,
     pub version: String,
     pub session_name: Option<String>,
 }
@@ -115,7 +110,6 @@ impl Default for About {
             release_notes: false,
             locked: false,
             in_desktop: false,
-            launcher_installable: false,
             version: String::new(),
             session_name: None,
         }
@@ -189,9 +183,7 @@ impl About {
                 if !self.in_desktop && self.session_name.is_some() {
                     choices.push(Choice::Window);
                 }
-                if self.launcher_installable {
-                    choices.push(Choice::InstallLauncher);
-                }
+                choices.push(Choice::InstallLauncher);
                 choices.push(Choice::Setup);
                 choices.push(Choice::Settings("zellij_terminal"));
                 choices
@@ -241,11 +233,9 @@ impl About {
                 ]
             }
             Screen::Welcome { .. } => vec![(Bar::Close, "ESC", "Close")],
-            Screen::Repair { .. } => vec![
-                (Bar::Fix, "Y", "Fix"),
-                (Bar::NotNow, "N", "Not Now"),
-                (Bar::Never, "V", "Never"),
-            ],
+            Screen::Repair { .. } => {
+                vec![(Bar::Open, "ENTER", "Open"), (Bar::Close, "ESC", "Close")]
+            }
             Screen::Note { close_on_esc, .. } => {
                 if close_on_esc {
                     vec![(Bar::Close, "ESC", "Close")]
@@ -279,15 +269,6 @@ impl About {
             BareKey::Char('s') if matches!(self.screen, Screen::Home | Screen::Feature(_)) => {
                 Effect::Setup
             }
-            BareKey::Char('y') if matches!(self.screen, Screen::Repair { .. }) => {
-                Effect::Repair(RepairAnswer::Yes)
-            }
-            BareKey::Char('n') if matches!(self.screen, Screen::Repair { .. }) => {
-                Effect::Repair(RepairAnswer::No)
-            }
-            BareKey::Char('v') if matches!(self.screen, Screen::Repair { .. }) => {
-                Effect::Repair(RepairAnswer::Never)
-            }
             BareKey::Char('w') if self.window_key() => Effect::Window,
             BareKey::Char('i') if self.install_key() => Effect::InstallLauncher,
             _ => Effect::None,
@@ -304,7 +285,13 @@ impl About {
                 self.move_selection(1);
                 Effect::None
             }
-            Bar::Open => self.open_selection(),
+            Bar::Open => {
+                if matches!(self.screen, Screen::Repair { .. }) {
+                    Effect::OpenBuiltinRepair
+                } else {
+                    self.open_selection()
+                }
+            }
             Bar::Tips => {
                 if self.tips_allowed() {
                     self.screen = Screen::Tip;
@@ -316,9 +303,6 @@ impl About {
             Bar::Close => Effect::Close,
             Bar::Back => self.leave(),
             Bar::HideTips => Effect::HideTips,
-            Bar::Fix => Effect::Repair(RepairAnswer::Yes),
-            Bar::NotNow => Effect::Repair(RepairAnswer::No),
-            Bar::Never => Effect::Repair(RepairAnswer::Never),
         }
     }
 
@@ -352,7 +336,7 @@ impl About {
     }
 
     fn install_key(&self) -> bool {
-        matches!(self.screen, Screen::Feature(Feature::Terminal)) && self.launcher_installable
+        matches!(self.screen, Screen::Feature(Feature::Terminal))
     }
 
     fn leave(&mut self) -> Effect {
@@ -523,17 +507,15 @@ mod tests {
     }
 
     #[test]
-    fn repair_yes_no_and_never() {
+    fn repair_open_delegates_and_escape_closes() {
         let mut about = About::from_config(
             &config(&[("page", "repair"), ("missing", "old"), ("current", "new")]),
             0,
         );
         assert!(matches!(about.screen, Screen::Repair { .. }));
-        assert_eq!(about.on_key(&plain('y')), Effect::Repair(RepairAnswer::Yes));
-        assert_eq!(about.on_key(&plain('n')), Effect::Repair(RepairAnswer::No));
         assert_eq!(
-            about.on_key(&plain('v')),
-            Effect::Repair(RepairAnswer::Never)
+            about.on_key(&bare(BareKey::Enter)),
+            Effect::OpenBuiltinRepair
         );
         assert_eq!(about.on_key(&bare(BareKey::Esc)), Effect::Close);
     }
@@ -552,6 +534,7 @@ mod tests {
             ..About::default()
         };
         assert_eq!(about.on_key(&plain('w')), Effect::None);
+        assert_eq!(about.on_key(&plain('i')), Effect::InstallLauncher);
         about.session_name = Some("demo".to_owned());
         assert_eq!(about.on_key(&plain('w')), Effect::Window);
         about.in_desktop = true;

@@ -175,9 +175,13 @@ pub fn welcome_title(only_missing: bool) -> &'static str {
 }
 
 pub fn repair_lines(missing: &str, current: &str) -> Vec<Rich> {
-    vec![text(format!(
-        "Your Zellij launcher points to {missing}, which no longer exists. Point it at this copy ({current})?"
-    ))]
+    vec![
+        text(format!(
+            "Your Zellij launcher points to {missing}, which no longer exists. Point it at this copy ({current})?"
+        )),
+        text(""),
+        text("The built-in about plugin applies this change. This copy cannot."),
+    ]
 }
 
 pub fn tip_lines(index: usize, locked: bool) -> Vec<Rich> {
