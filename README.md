@@ -1,57 +1,20 @@
-# Zellij Slashes Pane
+# Zellij About
 
-> [!TIP]
-> This template is a starting point you can use for every Zellij plugin. We offer:
->
-> * Clear structure and quick notes
-> * Install/upgrade instructions which allow your customers to avoid compiling
-> * Continuous integration to [check formatting](.github/workflows/lint.yml) and [build and test](.github/workflows/build-test.yml)
-> * A render snapshot checked by [tests/snapshot.sh](tests/snapshot.sh), using [Zellij Plugin Snapshot](https://github.com/fulldecent/zellij-plugin-snapshot)
-> * Automated releases with [Release Please](.github/workflows/release.yml) and SLSA provenance attestation
-> * A shared [Rust toolchain](rust-toolchain.toml) for local development and CI
-> * A minimal implementation to extend, which is suitable for every plugin type (status bar, tab bar, pane, floating pane)
->
-> If a more specific template applies, use that instead:
->
-> * [project-template](https://github.com/fulldecent/project-template): any project
-> * [rust-template](https://github.com/fulldecent/rust-template): Rust applications and libraries
->
-> What is in-scope for this template?
->
-> We the people who manage Zellij plugins, in order to advocate for a safer installation path and great defaults, maintain this starting point for plugin projects.
->
-> This zellij-plugin-template must remain broad—addressing the needs of many kinds of Zellij plugins. Every project deserves a README, and a clear rule on basic formatting questions, this is why we include continuous integration linting.
->
-> We do not specify that GitHub and GitHub Actions are the only way to host projects, others may consider our GitHub-specific notes as a starting point guide for implementing outside of GitHub.
->
-> And now below is the template, shown for a specific hypothetical project, enjoy!
+[![Lint](https://github.com/fulldecent/zellij-about-ng/actions/workflows/lint.yml/badge.svg)](https://github.com/fulldecent/zellij-about-ng/actions/workflows/lint.yml) [![Build and test](https://github.com/fulldecent/zellij-about-ng/actions/workflows/build-test.yml/badge.svg)](https://github.com/fulldecent/zellij-about-ng/actions/workflows/build-test.yml)
 
-[![Lint](https://github.com/fulldecent/zellij-plugin-template/actions/workflows/lint.yml/badge.svg)](https://github.com/fulldecent/zellij-plugin-template/actions/workflows/lint.yml) [![Build and test](https://github.com/fulldecent/zellij-plugin-template/actions/workflows/build-test.yml/badge.svg)](https://github.com/fulldecent/zellij-plugin-template/actions/workflows/build-test.yml)
+A window for what is new in this Zellij version, a startup tip, and setup.
 
-A Zellij pane filled with slash characters. It needs no permissions. It is just slashes.
+![About](screenshot.svg)
 
-Zellij Slashes Pane offers:
-
-* A wasm you can drop into `~/.config/zellij/plugins` without compiling
-* A stable reverse-DNS file name so upgrades overwrite the same path
-* A signed sidecar that records the release version
-
-![Plugin pane filled with slash characters](screenshot.svg)
-
-This is a [Zellij](https://zellij.dev/) plugin and supports the latest active release of Zellij.
-
-> [!NOTE]
-> After you use the template, replace "Zellij Slashes Pane" and the sentence above with what your project does, and the badge URL. If you can, include screenshots/graphics to fill in that placeholder. Because you have just six seconds to pique a person's interest!
->
-> Also update the reverse-DNS plugin file name (`com.github.fulldecent.zellij-plugin-template.wasm`) to match your GitHub owner and repository, and the description in Cargo.toml.
+This is a [Zellij](https://zellij.dev/) plugin and supports Zellij 0.46 or newer.
 
 ## Try it out
 
 1. Select the latest wasm release and install to your plugins folder:
 
    ```sh
-   name="com.github.fulldecent.zellij-plugin-template.wasm"
-   base="https://github.com/fulldecent/zellij-plugin-template/releases/latest/download"
+   name="com.github.fulldecent.zellij-about-ng.wasm"
+   base="https://github.com/fulldecent/zellij-about-ng/releases/latest/download"
    mkdir -p ~/.config/zellij/plugins
    curl -fL -o ~/.config/zellij/plugins/"$name" "$base/$name"
    curl -fL -o ~/.config/zellij/plugins/"${name}.sigstore.jsonl" "$base/${name}.sigstore.jsonl"
@@ -61,75 +24,138 @@ This is a [Zellij](https://zellij.dev/) plugin and supports the latest active re
 
    ```sh
    gh attestation verify ~/.config/zellij/plugins/"$name" \
-     -R fulldecent/zellij-plugin-template \
+     -R fulldecent/zellij-about-ng \
      --bundle ~/.config/zellij/plugins/"${name}.sigstore.jsonl"
    ```
 
-2. Start a new session (or tab if already in Zellij). This does not edit `config.kdl`:
+2. Point the `about` alias at that file. Zellij loads this alias for release notes (`show_release_notes`) and for startup tips (`show_startup_tips`). The contract is the [about alias](https://zellij.dev/documentation/about-alias.html).
+
+   ```kdl
+   plugins {
+       about location="file:~/.config/zellij/plugins/com.github.fulldecent.zellij-about-ng.wasm"
+   }
+   ```
+
+3. The default session key `a` is `LaunchOrFocusPlugin "zellij:about"`. The `zellij:` prefix loads the built-in plugin and ignores the alias. Drop the prefix:
+
+   ```kdl
+   bind "a" {
+       LaunchOrFocusPlugin "about" {
+           floating true
+           move_to_focused_tab true
+       }
+       SwitchToMode "normal"
+   }
+   ```
+
+   That bind belongs under `keybinds { session { ... } }`. A running session keeps the wasm and the keybinds it loaded at startup. Open a new session after changing them.
+
+4. To open the plugin once, without the alias:
 
    ```sh
    zellij --layout-string 'layout {
        pane size=1 borderless=true {
            plugin location="tab-bar"
        }
-       pane {
-           plugin location="file:~/.config/zellij/plugins/com.github.fulldecent.zellij-plugin-template.wasm"
-       }
+       pane
        pane size=1 borderless=true {
            plugin location="status-bar"
+       }
+       floating_panes {
+           pane name="About" focus=true x="10%" y="8%" width="80%" height="75%" {
+               plugin location="file:~/.config/zellij/plugins/com.github.fulldecent.zellij-about-ng.wasm"
+           }
        }
    }'
    ```
 
-## Installation
-
-Use [Try it out](#try-it-out) to download the plugin.
-
-This pane is not a stock alias. Open it with the layout above. To upgrade: repeat [Try it out](#try-it-out) step 1, then start a new session.
-
-> [!NOTE]
-> If your project requires some installation process to use it, explain that here. If not, delete this section.
->
-> Other common names for this section include: getting started, setup.
->
-> A plugin that replaces `tab-bar` or `status-bar` is installed in `~/.config/zellij/config.kdl`. Replace the existing line inside `plugins { }`. Keep the stock alias name. Zellij 0.45.1 expands `~` in a `file:` location.
->
-> ```kdl
-> status-bar location="file:~/.config/zellij/plugins/com.github.fulldecent.zellij-plugin-template.wasm"
-> ```
->
-> Quit and reopen Zellij to load it. A new tab is not a new session. Plugin paths are read when a session starts.
->
-> If `layouts/default.kdl` already exists, keep `plugin location="status-bar"` (or `tab-bar`) on that row. Do not dump a default layout, and do not rewrite it with `sed`. The layout asks for the alias. The alias points at the wasm.
->
-> Do not add a new alias name. The default layout never asks for it. Do not put that line in `load_plugins { }`. That block starts background plugins.
->
-> Uninstall by putting the stock line back: `status-bar location="zellij:status-bar"` or `tab-bar location="zellij:tab-bar"`.
->
-> To upgrade: repeat [Try it out](#try-it-out) step 1, then start a new session. Building from source stays in Development. Installation always uses a GitHub release.
->
-> If `load` calls `request_permission`, Zellij asks when the plugin loads. Click that row and press `y`. Leave the plugin selectable until `PermissionRequestResult` is `Granted`, then call `set_selectable(false)` for a status bar or tab bar. Calling it earlier hides the prompt.
->
-> Some technologies have offensive install instructions, e.g. `curl|sh`. You should avoid linking to those websites and invest the time to make better instructions for your customers.
+   Grant `Change Application State` when Zellij asks. The window paints before that grant. Setup, settings, the inbox, sessions, the desktop launcher, and hiding tips ask again if the grant is still missing.
 
 ## Usage
 
-From inside a Zellij session, load the plugin as a pane:
+The floating pane border is the breadcrumb. The same words are not drawn again inside the window. Key names are `ENTER`, `ESC`, and `^C`. A key and its label are one control. Click either one. On a narrow row the bar drops labels longer than four letters, then drops the remaining labels and keeps the keys.
 
-```sh
-zellij action start-or-reload-plugin "file:~/.config/zellij/plugins/com.github.fulldecent.zellij-plugin-template.wasm"
-```
+The host sizes the pane. This plugin does not move it.
 
-The pane fills its area with slash characters in your theme colors. It does not require any permissions.
+### About
 
-> [!NOTE]
-> Explain how to use your project. Or link to the canonical usage instructions.
->
-> Other common names for this section include: "how to...".
+The list is Terminal, Inbox, Session Previews, Mouse, and Settings. `is_release_notes true` keeps that list and sets the title to `About > Release Notes`. The intro line names the running Zellij version. The changelog line links to the GitHub release for that version. The sponsor line links to <https://github.com/sponsors/imsnif>.
+
+| Key   | Action                                      |
+| ----- | ------------------------------------------- |
+| ↑ ↓   | Move the selection. The list wraps.         |
+| ENTER | Open the selected page                      |
+| ?     | Open tips                                   |
+| S     | Open setup                                  |
+| ESC   | Close the window                            |
+
+### Feature pages
+
+ESC returns to the list. S opens setup from any of these pages. ENTER runs the selected row.
+
+| Page             | Rows                                                          |
+| ---------------- | ------------------------------------------------------------- |
+| About > Terminal | Open In A Window, Add To App Menu, Setup, and Zellij Terminal |
+| About > Inbox    | Open Inbox and Attention                                      |
+| About > Previews | Open Sessions                                                 |
+| About > Mouse    | Right-Click Menu and Mouse Bindings                           |
+| About > Settings | Open Settings                                                 |
+
+Open In A Window is listed when this session has a name and Zellij is not the desktop app. Add To App Menu is listed when the desktop launcher can be installed. `W` and `I` are those two rows. The letters are not drawn when the row is absent.
+
+Open In A Window calls `open_session_terminal` for the current session. Add To App Menu installs the desktop entry. Open Inbox runs `ToggleSessionCard`. Open Sessions opens the `session-manager` alias. Setup and the settings rows open the `configuration` alias. Setup passes `rerun_setup true`. A settings row passes `page` when that page has a name: `zellij_terminal`, `attention`, `right_click_menu`, or `mouse_bindings`. Open Settings passes no page.
+
+The aliases are `configuration` and `session-manager`, not `zellij:configuration` and `zellij:session-manager`. A later plugin registered under those names is the one that opens.
+
+### About > Tip
+
+| Key | Action                                                                     |
+| --- | -------------------------------------------------------------------------- |
+| ↑ ↓ | The previous or next tip. The index wraps through all 17.                  |
+| ESC | Back to the list. Close, when this window was opened as a startup tip.     |
+| ^C  | Save `show_startup_tips false` and close after the config file is written. |
+
+`?` from the home list or a feature page opens tips at the current index. `?` does nothing when this window was opened as a startup tip.
+
+A startup tip (`is_startup_tip true`) picks an index from the subsecond clock, modulo 17. `desktop_tip true` opens index 12, shown as tip 13 of 17. Tips name session and pane keys. In locked mode those chords start with `Ctrl g`.
+
+If the config file cannot be saved, the window shows the path, the line `show_startup_tips false`, and the home-manager note: set that option through `programs.zellij.settings`.
+
+### Welcome
+
+Zellij opens this page with `page window_welcome`. `only_missing_services true` titles the pane Desktop. Otherwise the title is Welcome. The lines are the built-in welcome points, then `missing_services` one line each. ESC closes the window.
+
+### Zellij launcher
+
+Zellij opens this page with `page repair`, plus `missing` and `current`. The question is whether to point the launcher at this copy.
+
+| Key | Action        |
+| --- | ------------- |
+| Y   | Fix           |
+| N   | Not Now       |
+| V   | Never         |
+| ESC | Close         |
+
+A repair result stays on screen until ESC, which closes the window. A result from Add To App Menu returns to the list on ESC.
+
+### Configuration
+
+| Key                     | Effect                                                                    |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `is_release_notes`      | `true` titles the home list About > Release Notes.                        |
+| `is_startup_tip`        | `true` opens one tip. ESC closes that window.                             |
+| `desktop_tip`           | With a startup tip, open tip 13.                                          |
+| `in_desktop_terminal`   | `true` hides Open In A Window.                                            |
+| `page` `window_welcome` | Welcome. `only_missing_services` and `missing_services` fill that page.   |
+| `page` `repair`         | Launcher repair. `missing` and `current` are the two paths.               |
+
+Any other `page` value is the home list. A value other than `true` is false.
+
+After `Change Application State` is granted, the home list asks whether the desktop launcher can be installed. The welcome page, the repair page, and a startup tip do not ask.
 
 ## Development
 
-Thank you for taking an interest in improving Zellij Slashes Pane and the Zellij sessions of people using this project!
+Thank you for taking an interest in improving Zellij About.
 
 You will need Git, your platform's native build tools and the Rust tooling described in [rust-toolchain.toml](rust-toolchain.toml). We recommend rustup to manage your rust tooling, but install it using your system package manager rather than the dangerous methods on the rustup website ([ref](#references)).
 
@@ -152,15 +178,8 @@ If your distribution has no `rustup` package, follow [other rustup installation 
 
 ### macOS
 
-Install Apple's Command Line Tools if they are not already installed:
-
 ```sh
 xcode-select --install
-```
-
-Complete the installation dialog; these tools supply the linker and SDK. With Homebrew installed, install Git and rustup:
-
-```sh
 brew install git rustup
 ```
 
@@ -168,15 +187,11 @@ Homebrew's `rust` formula is a standalone compiler. It does not honor `rust-tool
 
 ### Windows
 
-Use winget to install Git, the native build tools and rustup:
-
 ```powershell
 winget install --exact --id Git.Git
 winget install --exact --id Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 winget install --exact --id Rustlang.Rustup
 ```
-
-Allow administrator prompts and wait for installation to finish. Open a new PowerShell window so rustup is on `PATH`.
 
 Clone the project and build. On Linux and macOS:
 
@@ -184,8 +199,8 @@ Clone the project and build. On Linux and macOS:
 > If you do not require cross compilation, remove the `DYLD_LIBRARY_PATH="..."` part of all commands in this README.
 
 ```sh
-git clone https://github.com/fulldecent/zellij-plugin-template.git
-cd zellij-plugin-template
+git clone https://github.com/fulldecent/zellij-about-ng.git
+cd zellij-about-ng
 rustup show
 cargo_bin=$(rustup which cargo)
 export PATH="$(dirname "$cargo_bin"):$PATH"
@@ -197,8 +212,8 @@ cargo build --locked
 In PowerShell:
 
 ```powershell
-git clone https://github.com/fulldecent/zellij-plugin-template.git
-Set-Location zellij-plugin-template
+git clone https://github.com/fulldecent/zellij-about-ng.git
+Set-Location zellij-about-ng
 rustup show
 $cargo = rustup which cargo
 if (-not $cargo) { exit 1 }
@@ -214,32 +229,9 @@ Run this directly with:
 zellij --layout layout/dev.kdl
 ```
 
-The other files in [layout/](layout/) put that plugin in a floating pane, the tab bar, or the status bar:
-
-```sh
-zellij --layout layout/floating-pane.kdl
-zellij --layout layout/tab-bar.kdl
-zellij --layout layout/status-bar.kdl
-```
-
-Or in an existing session, access a shell and use:
-
-```sh
-zellij action start-or-reload-plugin file:target/wasm32-wasip1/debug/plugin.wasm
-```
-
-> [!NOTE]
-> If your project requires some system configuration process to contribute to your project, explain that here. If not, delete this section.
->
-> Other common names for this section include: contributing, get involved. It is a higher level of commitment than just using your product.
->
-> Keep one layout file and name it `layout/dev.kdl`. Delete the other files in `layout/`.
->
-> `zellij action start-or-reload-plugin` opens a pane. A status bar belongs on the bottom row, and a tab bar on the top row. `zellij --layout-string` is the default layout with that one location changed. It does not edit `config.kdl`.
+[layout/dev.kdl](layout/dev.kdl) opens a focused floating pane named About. The plugin path is relative to the directory where you start Zellij.
 
 ### Testing
-
-All project updates that we release must conform to our test suite. We have set our GitHub so that each commit automatically runs these tests and calls out any problems. But you can also run it locally on your computer before you send in commits and pull requests.
 
 ```sh
 rustup show
@@ -252,9 +244,7 @@ cargo clippy --all-targets --locked -- -D warnings
 cargo build --release --locked
 ```
 
-`cargo test` runs the Rust tests in `src/main.rs`. [tests/snapshot.sh](tests/snapshot.sh) builds the release wasm, runs every [shots/*.yaml](shots/) file, and exits non-zero unless each `{name}.ansi.txt` matches. Add another yaml in `shots/` when a plugin needs a second size or state.
-
-The host is [Zellij Plugin Snapshot](https://github.com/fulldecent/zellij-plugin-snapshot) 0.2.2. Install that published crate once. `cargo install` compiles it and puts `zellij-plugin-snapshot` on `PATH`. `[dependencies]` and `[dev-dependencies]` link a library into the plugin wasm or into `cargo test`. This host is a command, so those fields leave it uninstalled.
+`cargo test` runs the Rust tests in `src/`. [tests/snapshot.sh](tests/snapshot.sh) builds the release wasm, runs every script in [shots/](shots/), and exits non-zero unless those bytes match the committed `shots/*.ansi.txt` files. SVG is traced. `diff` does not compare it. The picture is committed as [screenshot.svg](screenshot.svg) at the repository root.
 
 ```sh
 rustup show
@@ -265,27 +255,14 @@ cargo install zellij-plugin-snapshot --version 0.2.2 --locked
 sh tests/snapshot.sh
 ```
 
-[screenshot.svg](screenshot.svg) is that same pane, shown above. The test compares the ANSI file. SVG is traced. `diff` does not compare it. When the picture should change, write both files again:
-
-```sh
-zellij-plugin-snapshot shots/screenshot.yaml --out /tmp/shots
-cp /tmp/shots/screenshot.ansi.txt shots/screenshot.ansi.txt
-cp /tmp/shots/screenshot.svg screenshot.svg
-```
-
-A later shot whose YAML `name` is not `screenshot` keeps its SVG beside the YAML script: `cp /tmp/shots/<name>.svg shots/<name>.svg`. [screenshot.svg](screenshot.svg) stays at the repository root.
+The host is [Zellij Plugin Snapshot](https://github.com/fulldecent/zellij-plugin-snapshot) 0.2.2. Install that published crate once. `cargo install` compiles it and puts `zellij-plugin-snapshot` on `PATH`. `[dependencies]` would compile it into the plugin wasm. This host is a command, so that field leaves it uninstalled.
 
 `tests/snapshot.sh` passes `--target wasm32-wasip1`. [.cargo/config.toml](.cargo/config.toml) selects that target for a plain `cargo build`. The flag keeps the snapshot build on the plugin wasm if that default is removed.
-
-If you have an actively maintained version of Node.js installed, you can use this command to correct most formatting issues in your copy of this project. Please do that before sending proposed changes.
 
 ```sh
 npx prettier@latest --check . --write
 npx markdownlint-cli@latest "**/*.md" --fix
 ```
-
-> [!NOTE]
-> Other common names for this section include: validation, checks.
 
 ### Releases
 
@@ -293,71 +270,57 @@ Use `fix:`, `feat:` or `BREAKING CHANGE:` in your commit messages. When you push
 
 The [release workflow](.github/workflows/release.yml) uses Release Please's `rust` release type. That pull request bumps the version in [Cargo.toml](Cargo.toml) and [Cargo.lock](Cargo.lock). The package name is `plugin`. `include-component-in-tag: false` keeps the tag `vMAJOR.MINOR.PATCH`. A tag shaped `plugin-v1.2.3` does not pass the publish step.
 
-The released binary is named `com.github.fulldecent.zellij-plugin-template.wasm`. [Build and test](.github/workflows/build-test.yml) builds and tests that wasm, then attests and uploads it. The release also includes `com.github.fulldecent.zellij-plugin-template.wasm.sigstore.jsonl`. The sidecar records the release version. The wasm file name is stable across versions.
+The first release is 1.0.0. Put `Release-As: 1.0.0` in the footer of the feature commit. Release Please uses the newest footer of that form and does not bump past it for older commits in the same release. With no prior release, the rust strategy would otherwise open 0.1.0.
 
-> [!NOTE]
-> In your GitHub repository settings, under Actions, General, Workflow permissions, select read and write permissions and check "Allow GitHub Actions to create and approve pull requests". Under General, Releases, enable release immutability. Attestations are available for public repositories; private repositories require GitHub Enterprise Cloud. Release Please needs write access to open the release draft pull request.
->
-> Run these commands from a clone of the new repository. `gh` fills in `{owner}/{repo}` from that clone.
->
-> List tags:
->
-> ```sh
-> gh api repos/{owner}/{repo}/tags --jq '.[].name'
-> ```
->
-> Set the starting tag on the current `main` commit. `v0.0.0` is the version Release Please counts forward from. Use another `vMAJOR.MINOR.PATCH` tag when this repository should start later.
->
-> ```sh
-> gh api --method POST repos/{owner}/{repo}/git/refs \
->   -f ref="refs/tags/v0.0.0" \
->   -f sha="$(gh api repos/{owner}/{repo}/commits/main --jq .sha)"
-> ```
->
-> `gh release list` and `gh release create` publish the releases this workflow creates after that tag.
+The released binary is named `com.github.fulldecent.zellij-about-ng.wasm`. [Build and test](.github/workflows/build-test.yml) builds and tests that wasm, then attests and uploads it. The release also includes `com.github.fulldecent.zellij-about-ng.wasm.sigstore.jsonl`. The sidecar records the release version. The wasm file name is stable across versions.
+
+In GitHub repository settings, under Actions, General, Workflow permissions, select read and write permissions and check "Allow GitHub Actions to create and approve pull requests". Under General, Releases, enable release immutability. Attestations are available for public repositories. Private repositories require GitHub Enterprise Cloud.
+
+Publishing requires a merge commit of an `autorelease: pending` pull request, not a squash. Merge that pull request only after the feature it releases is on `main`.
+
+Set the starting tag on the commit that should stay out of the next release. `v0.0.0` is the version Release Please counts forward from. A tag on the only feature commit makes Release Please see zero commits and skip the pull request. Run these commands from a clone of this repository. `gh` fills in `{owner}/{repo}` from that clone.
+
+```sh
+gh api --method POST repos/{owner}/{repo}/git/refs \
+  -f ref="refs/tags/v0.0.0" \
+  -f sha="$(gh api repos/{owner}/{repo}/commits/main --jq .sha)"
+```
+
+That example tags current `main`. Tag the template commit instead when `main` already contains the feature.
 
 ### Maintenance
 
-The project administrator completes these maintenance tasks each month. If they are 3+ months late, please remind them or send your own issue/pull request.
+The project administrator completes these maintenance tasks each month.
 
-1. Identify external Actions in [.github/workflows](./.github/workflows) scripts and look for available new versions. Review and then update to the new version if it is safe. GitHub-supported Actions (i.e. under the actions/ organization) may require only cursory review.
-1. Review the Rust toolchain in `rust-toolchain.toml`. Update it when a newer stable version is appropriate.
-1. Review [zellij-plugin-snapshot](https://github.com/fulldecent/zellij-plugin-snapshot) releases. Update every `cargo install zellij-plugin-snapshot --version` line to that same published version. Regenerate each `shots/*.ansi.txt` and its SVG when the host output changes. Commit [screenshot.svg](screenshot.svg) at the repository root. Commit the other SVG files beside their YAML scripts.
+1. Identify external Actions in [.github/workflows](./.github/workflows) and update them when it is safe.
+1. Review the Rust toolchain in `rust-toolchain.toml`.
+1. Review [zellij-plugin-snapshot](https://github.com/fulldecent/zellij-plugin-snapshot) releases. Update every `cargo install zellij-plugin-snapshot --version` line. Regenerate each `shots/*.ansi.txt` and its SVG when the host output changes. Commit [screenshot.svg](screenshot.svg) at the repository root. Commit the other SVG files beside their YAML scripts.
 
 ## Project scope
 
-We are people who write Zellij plugins and we see every day how a small starting point with signed releases and snapshots saves time.
+This window is the about alias: what changed in this version, a tip at startup, and a way into setup.
 
-This Zellij Slashes Pane kit includes a slash-filled pane you can extend for any plugin type, with careful attention to keep the project suitable for a wide variety of plugins.
+In scope:
 
-We specifically will not point layouts at an HTTPS plugin URL.
+- The home list, including when Zellij opens it as release notes
+- Tips 1 through 17, a startup tip, and the desktop tip
+- Hiding later startup tips by saving `show_startup_tips false`
+- Setup, and the settings pages linked from the feature list
+- The window welcome, including the page that lists only missing desktop services
+- Launcher repair, and installing the desktop entry from the terminal page
+- Opening this session in a desktop window
+- Changelog, sponsor, and documentation links
 
-> [!NOTE]
-> In the first paragraph, briefly introduce your community, who they are and why they care.
->
-> After that, add your project's scope. This tells people what kinds of things you care about. This inspires people to become *contributors* here when they are doing their own work and see that their work is also welcome here.
->
-> Last, it is good to also say what is out-of-scope. These exclusions serve the same purpose and demonstrate that you are thoughtful about your scoping.
+Out of scope:
+
+- Detecting missing keybindings and writing them into the config file. The built-in about plugin does that with Update Keybindings. The settings screen already edits keybindings.
+- Replacing `zellij:share`, `zellij:link`, or the welcome screen
 
 ## References
 
-1. We use "Title Case" only for proper nouns, this includes the name of our project. We have a separate style guide for other word choice and typography decisions we have settled on.
+1. A popup plugin puts its breadcrumb in the window title. Key names are `ENTER`, `ESC`, and `^C`. Button labels are title case. These rules are in Zellij Style Guide Next Generation, taken from [zellij-status-bar-ng 1.1.1](https://github.com/fulldecent/zellij-status-bar-ng), [zellij-compact-bar-ng 0.2.1](https://github.com/fulldecent/zellij-compact-bar-ng), and [zellij-tab-bar-ng 0.2.1](https://github.com/fulldecent/zellij-tab-bar-ng).
+1. This project is built based on [best practices documented in zellij-plugin-template](https://github.com/fulldecent/zellij-plugin-template), commit [6a1d5df](https://github.com/fulldecent/zellij-plugin-template/commit/6a1d5df22e60ee122dcb98982b791361e12a5164), which is past release 0.5.0.
+1. Pages, tips, and the welcome and repair launches follow the built-in about plugin in Zellij 0.46.1. The source is [`default-plugins/about` at v0.46.1](https://github.com/zellij-org/zellij/tree/v0.46.1/default-plugins/about). The alias contract is [About](https://zellij.dev/documentation/about-alias.html).
 1. We use a workaround so that rustup works without replacing your system Rust programs ([issue](https://github.com/rust-lang/rustup/issues/5025#issuecomment-6869331794)).
-1. This project is built based on [best practices documented in zellij-plugin-template](https://github.com/fulldecent/zellij-plugin-template), release 1.0.0.
-1. This project is built based on [best practices documented in rust-template](https://github.com/fulldecent/rust-template/), release 1.0.0.
-1. This project is built based on [best practices documented in project-template](https://github.com/fulldecent/project-template), release v1.4.1.
-1. Zellij offers another installation method that is simpler and insecure. That points your layout configuration to a HTTPS URL. We consider that feature wrong and deprecated. [TODO: create and link upstream issue]
-1. We speak of the official rustup installation recommendation as ugly. [Reported upstream](https://github.com/rust-lang/rust/issues/163468).
-1. Render snapshots follow [Zellij Plugin Snapshot](https://github.com/fulldecent/zellij-plugin-snapshot) 0.2.2. Installation follows [`cargo install`](https://doc.rust-lang.org/cargo/commands/cargo-install.html). [tests/snapshot.sh](tests/snapshot.sh) compares every `shots/*.yaml` against `shots/{name}.ansi.txt`. [screenshot.svg](screenshot.svg) is the picture in this README. Other SVG files stay beside their YAML scripts.
-1. Zellij 0.45.1 expands `~` in a `file:` plugin location. [Confirmed while shipping zellij-status-bar-ng](https://github.com/fulldecent/zellij-status-bar-ng).
-1. Release Please's [`rust` release type](https://github.com/googleapis/release-please/blob/main/docs/customizing.md) bumps [Cargo.toml](Cargo.toml) and [Cargo.lock](Cargo.lock). [`include-component-in-tag: false`](https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md) keeps the GitHub tag `vMAJOR.MINOR.PATCH`. The default tag for a package named `plugin` would be `plugin-vMAJOR.MINOR.PATCH`.
-1. [tests/snapshot.sh](tests/snapshot.sh) puts the toolchain from [rust-toolchain.toml](rust-toolchain.toml) first on `PATH`.
-1. The Rust ignore rules in [.gitignore](.gitignore) come from [GitHub's Rust gitignore](https://github.com/github/gitignore/blob/main/Rust.gitignore).
+1. Render snapshots follow [Zellij Plugin Snapshot](https://github.com/fulldecent/zellij-plugin-snapshot) 0.2.2. That host's `GetZellijVersion` answer is the string `0.45.1`, so [screenshot.svg](screenshot.svg) shows that version.
 1. This project is released under the [MIT license](./LICENSE.md).
-
-> [!NOTE]
-> We use an MIT license for this template. You should carefully consider which license to apply to your own project. Replace the copyright line in LICENSE.md.
->
-> We cite a non-existent style guide here. You may add one or add your own rules, to achieve a consistent voice even with diverse contributors.
->
-> If your project materially relied on external sources to make some decisions, cite them here.
