@@ -270,7 +270,7 @@ The [release workflow](.github/workflows/release.yml) uses Release Please's `rus
 
 The first release is 1.0.0. Put `Release-As: 1.0.0` in the footer of the feature commit. Release Please uses the newest footer of that form and does not bump past it for older commits in the same release. With no prior release, the rust strategy would otherwise open 0.1.0.
 
-The released binary is named `com.github.fulldecent.zellij-about-ng.wasm`. [Build and test](.github/workflows/build-test.yml) builds and tests that wasm, then attests and uploads it. The release also includes `com.github.fulldecent.zellij-about-ng.wasm.sigstore.jsonl`. The sidecar records the release version. The wasm file name is stable across versions.
+The released binary is named `com.github.fulldecent.zellij-about-ng.wasm`. [Build and test](.github/workflows/build-test.yml) builds and tests that wasm, then attests and uploads it. The release also includes `com.github.fulldecent.zellij-about-ng.wasm.sigstore.jsonl`. The sidecar records the release version, the versioned download URL for that wasm, and a link to the current attestation file. The wasm file name is stable across versions.
 
 In GitHub repository settings, under Actions, General, Workflow permissions, select read and write permissions and check "Allow GitHub Actions to create and approve pull requests". Under General, Releases, enable release immutability. Attestations are available for public repositories. Private repositories require GitHub Enterprise Cloud.
 
