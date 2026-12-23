@@ -315,12 +315,12 @@ fn pieces_of(drawn: &[(Bar, String, String)]) -> Vec<Piece> {
             pieces.push(Piece {
                 text: " ".to_owned(),
                 key: false,
-                bar: Some(*bar),
+                bar: None,
             });
             pieces.push(Piece {
                 text: " ".to_owned(),
                 key: false,
-                bar: None,
+                bar: Some(*bar),
             });
         } else {
             pieces.push(Piece {
@@ -603,5 +603,26 @@ mod tests {
         let hot_bar = hot.lines.last().unwrap();
         assert!(hot_bar.contains("\u{1b}[38;5;245;48;5;16mENTER"));
         assert!(visible(bar).contains("ENTER"));
+    }
+
+    #[test]
+    fn a_labeled_button_after_an_unnamed_key_keeps_one_hit() {
+        let about = About {
+            screen: Screen::Tip,
+            ..About::default()
+        };
+        let frame = paint(&about, &Chrome::default(), 16, 24, None, None);
+        let back = bar_hit(&frame, Bar::Back);
+        let text = visible(frame.lines.last().unwrap());
+        assert!(text.contains("ESC Back"), "{text}");
+        assert_eq!(back.x1 - back.x0, " ESC Back ".len());
+        assert_eq!(
+            frame
+                .hits
+                .iter()
+                .filter(|hit| hit.act == Act::Bar(Bar::Back))
+                .count(),
+            1
+        );
     }
 }
