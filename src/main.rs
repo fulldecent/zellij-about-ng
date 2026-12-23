@@ -42,6 +42,7 @@ struct State {
     titled: Option<String>,
     waiting_hide: bool,
     hits: Vec<Hit>,
+    pointer: Option<(usize, usize)>,
 }
 
 register_plugin!(State);
@@ -112,6 +113,7 @@ impl ZellijPlugin for State {
             rows,
             cols,
             self.notice.as_deref(),
+            self.pointer,
         );
         show_cursor(None);
         self.hits = frame.hits;
@@ -150,18 +152,31 @@ impl State {
     }
 
     fn on_mouse(&mut self, mouse: Mouse) -> bool {
-        let Mouse::LeftClick(line, column) = mouse else {
-            return false;
-        };
-        let line = line.max(0) as usize;
-        let Some(act) = self.hit_at(line, column) else {
-            return false;
-        };
-        let effect = match act {
-            Act::Choice(index) => self.about.activate(index),
-            Act::Bar(bar) => self.about.bar(bar),
-        };
-        self.run(effect)
+        match mouse {
+            Mouse::Hover(line, column) => {
+                let next = if line < 0 {
+                    None
+                } else {
+                    Some((line as usize, column))
+                };
+                let changed = self.pointer != next;
+                self.pointer = next;
+                changed
+            }
+            Mouse::LeftClick(line, column) if line >= 0 => {
+                let line = line as usize;
+                self.pointer = Some((line, column));
+                let Some(act) = self.hit_at(line, column) else {
+                    return true;
+                };
+                let effect = match act {
+                    Act::Choice(index) => self.about.activate(index),
+                    Act::Bar(bar) => self.about.bar(bar),
+                };
+                self.run(effect)
+            }
+            _ => false,
+        }
     }
 
     fn hit_at(&self, line: usize, column: usize) -> Option<Act> {

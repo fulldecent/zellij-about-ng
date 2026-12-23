@@ -32,6 +32,7 @@ pub fn paint(
     rows: usize,
     cols: usize,
     notice: Option<&str>,
+    pointer: Option<(usize, usize)>,
 ) -> Frame {
     let mut lines = vec![String::new(); rows];
     let mut hits = Vec::new();
@@ -81,7 +82,8 @@ pub fn paint(
         y += 1;
     }
     let bar_y = rows - 1;
-    let (bar, bar_hits) = key_bar(&about.bars(), cols, chrome);
+    let hover_x = pointer.and_then(|(y, x)| (y == bar_y).then_some(x));
+    let (bar, bar_hits) = key_bar(&about.bars(), cols, chrome, hover_x);
     put(&mut lines, bar_y, bar);
     for (x0, x1, bar) in bar_hits {
         hits.push(Hit {
@@ -237,33 +239,143 @@ fn changelog_line(version: &str) -> Rich {
     }
 }
 
+struct Piece {
+    text: String,
+    key: bool,
+    bar: Option<Bar>,
+}
+
 fn key_bar(
     bars: &[(Bar, &str, &str)],
     cols: usize,
     chrome: &Chrome,
+    hover_x: Option<usize>,
 ) -> (String, Vec<(usize, usize, Bar)>) {
     let drawn = fit_bar(bars, cols);
+    let pieces = pieces_of(&drawn);
+    let hover = hover_x.and_then(|column| click_at(&pieces, column));
+    let grouped = hover.is_some_and(|bar| labeled(&pieces, bar));
     let mut hits = Vec::new();
     let mut out = String::new();
     let mut x = 0usize;
-    for (bar, key, label) in &drawn {
-        let piece = if label.is_empty() {
-            format!(" {key} ")
-        } else {
-            format!(" {key} {label} ")
-        };
-        let width = UnicodeWidthStr::width(piece.as_str());
+    for piece in &pieces {
+        let width = UnicodeWidthStr::width(piece.text.as_str());
         if x + width > cols && x > 0 {
             break;
         }
-        hits.push((x, x + width, *bar));
-        out.push_str(&paint_plain(&piece, chrome.dark, chrome.light, width));
+        if let Some(bar) = piece.bar {
+            if let Some((_, end, last)) = hits.last_mut() {
+                if *last == bar && *end == x {
+                    *end = x + width;
+                } else {
+                    hits.push((x, x + width, bar));
+                }
+            } else {
+                hits.push((x, x + width, bar));
+            }
+        }
+        let hot = piece.bar.is_some() && piece.bar == hover;
+        let (fg, bg) = button_colors(piece.key, hot, grouped, chrome);
+        out.push_str(&paint_plain(&piece.text, fg, bg, width));
         x += width;
     }
     if x < cols {
         out.push_str(&paint_plain("", chrome.ctrl, chrome.bar, cols - x));
     }
     (out, hits)
+}
+
+fn pieces_of(drawn: &[(Bar, String, String)]) -> Vec<Piece> {
+    let mut pieces = Vec::new();
+    let mut previous_key_only = false;
+    for (index, (bar, key, label)) in drawn.iter().enumerate() {
+        if label.is_empty() {
+            if previous_key_only {
+                pieces.push(Piece {
+                    text: "  ".to_owned(),
+                    key: false,
+                    bar: None,
+                });
+            } else if index > 0 {
+                pieces.push(Piece {
+                    text: " ".to_owned(),
+                    key: false,
+                    bar: None,
+                });
+            }
+            pieces.push(Piece {
+                text: key.clone(),
+                key: true,
+                bar: Some(*bar),
+            });
+            previous_key_only = true;
+            continue;
+        }
+        if previous_key_only {
+            pieces.push(Piece {
+                text: " ".to_owned(),
+                key: false,
+                bar: None,
+            });
+            pieces.push(Piece {
+                text: " ".to_owned(),
+                key: false,
+                bar: Some(*bar),
+            });
+        } else {
+            pieces.push(Piece {
+                text: " ".to_owned(),
+                key: false,
+                bar: Some(*bar),
+            });
+        }
+        pieces.push(Piece {
+            text: key.clone(),
+            key: true,
+            bar: Some(*bar),
+        });
+        pieces.push(Piece {
+            text: format!(" {label} "),
+            key: false,
+            bar: Some(*bar),
+        });
+        previous_key_only = false;
+    }
+    pieces
+}
+
+fn click_at(pieces: &[Piece], column: usize) -> Option<Bar> {
+    let mut x = 0usize;
+    for piece in pieces {
+        let width = UnicodeWidthStr::width(piece.text.as_str());
+        if column >= x && column < x + width {
+            return piece.bar;
+        }
+        x += width;
+    }
+    None
+}
+
+fn labeled(pieces: &[Piece], bar: Bar) -> bool {
+    pieces
+        .iter()
+        .any(|piece| piece.bar == Some(bar) && !piece.key && piece.text.chars().any(|ch| ch != ' '))
+}
+
+/// A labeled button on hover is one reversed click. A key with no label
+/// inverts onto the bar so the pointer shows which shortcut it is on.
+fn button_colors(key: bool, hot: bool, grouped: bool, chrome: &Chrome) -> (Ink, Ink) {
+    if hot && grouped {
+        return (chrome.dark, chrome.light);
+    }
+    if key && hot {
+        return (chrome.light, chrome.dark);
+    }
+    if key {
+        (chrome.dark, chrome.light)
+    } else {
+        (chrome.light, chrome.bar)
+    }
 }
 
 fn fit_bar(bars: &[(Bar, &str, &str)], cols: usize) -> Vec<(Bar, String, String)> {
@@ -294,14 +406,9 @@ fn fit_bar(bars: &[(Bar, &str, &str)], cols: usize) -> Vec<(Bar, String, String)
 }
 
 fn bar_width(bars: &[(Bar, String, String)]) -> usize {
-    bars.iter()
-        .map(|(_, key, label)| {
-            if label.is_empty() {
-                UnicodeWidthStr::width(key.as_str()) + 2
-            } else {
-                UnicodeWidthStr::width(key.as_str()) + UnicodeWidthStr::width(label.as_str()) + 3
-            }
-        })
+    pieces_of(bars)
+        .iter()
+        .map(|piece| UnicodeWidthStr::width(piece.text.as_str()))
         .sum()
 }
 
@@ -381,7 +488,7 @@ mod tests {
     #[test]
     fn the_home_list_is_a_click() {
         let about = About::default();
-        let frame = paint(&about, &Chrome::default(), 16, 40, None);
+        let frame = paint(&about, &Chrome::default(), 16, 40, None, None);
         assert!(frame.hits.iter().any(|hit| hit.act == Act::Choice(0)));
         let joined = frame.lines.join("\n");
         assert!(joined.contains("Terminal"));
@@ -390,7 +497,7 @@ mod tests {
 
     #[test]
     fn a_clipped_url_stays_a_link() {
-        let frame = paint(&About::default(), &Chrome::default(), 20, 40, None);
+        let frame = paint(&About::default(), &Chrome::default(), 20, 40, None, None);
         let url = content::changelog_url("");
         let hex: String = url.bytes().map(|byte| format!("{byte:02x}")).collect();
         let serialized = frame
@@ -409,8 +516,113 @@ mod tests {
             selection: 4,
             ..About::default()
         };
-        let frame = paint(&about, &Chrome::default(), 5, 40, None);
+        let frame = paint(&about, &Chrome::default(), 5, 40, None, None);
         assert!(frame.hits.iter().any(|hit| hit.act == Act::Choice(4)));
         assert!(!frame.hits.iter().any(|hit| hit.act == Act::Choice(0)));
+    }
+
+    fn visible(rendered: &str) -> String {
+        let mut out = String::new();
+        let mut chars = rendered.chars().peekable();
+        while let Some(ch) = chars.next() {
+            if ch == '\u{1b}' {
+                if chars.peek() == Some(&'[') {
+                    chars.next();
+                    for next in chars.by_ref() {
+                        if next.is_ascii_alphabetic() {
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
+            out.push(ch);
+        }
+        out
+    }
+
+    fn bar_hit(frame: &Frame, bar: Bar) -> &Hit {
+        frame
+            .hits
+            .iter()
+            .find(|hit| hit.act == Act::Bar(bar))
+            .expect("bar hit")
+    }
+
+    #[test]
+    fn a_labeled_button_keeps_the_label_on_the_bar() {
+        let frame = paint(&About::default(), &Chrome::default(), 16, 72, None, None);
+        let bar = frame.lines.last().unwrap();
+        let up = bar_hit(&frame, Bar::Up);
+        let open = bar_hit(&frame, Bar::Open);
+        assert_eq!(up.x0, 0);
+        assert_eq!(open.x0, UnicodeWidthStr::width(" ↑ Move  ↓ Move "));
+        assert!(visible(bar).starts_with(" ↑ Move  ↓ Move  ENTER Open "));
+        assert!(bar.contains("\u{1b}[38;5;16;48;5;245mENTER"));
+        assert!(bar.contains("\u{1b}[38;5;245;48;5;16m Open "));
+        assert!(!bar.contains("\u{1b}[38;5;16;48;5;245m ENTER Open "));
+    }
+
+    #[test]
+    fn hover_reverses_the_whole_labeled_button() {
+        let idle = paint(&About::default(), &Chrome::default(), 16, 72, None, None);
+        let open = bar_hit(&idle, Bar::Open);
+        let hot = paint(
+            &About::default(),
+            &Chrome::default(),
+            16,
+            72,
+            None,
+            Some((15, open.x0)),
+        );
+        let idle_bar = idle.lines.last().unwrap();
+        let hot_bar = hot.lines.last().unwrap();
+        assert!(idle_bar.contains("\u{1b}[38;5;245;48;5;16m Open "));
+        assert!(hot_bar.contains("\u{1b}[38;5;16;48;5;245m Open "));
+        assert!(hot_bar.contains("\u{1b}[38;5;16;48;5;245mENTER"));
+        assert!(hot_bar.contains("\u{1b}[38;5;245;48;5;16m Move "));
+        assert_eq!(open.x1 - open.x0, " ENTER Open ".len());
+    }
+
+    #[test]
+    fn a_key_without_a_label_reverses_only_the_glyph() {
+        let idle = paint(&About::default(), &Chrome::default(), 16, 24, None, None);
+        let bar = idle.lines.last().unwrap();
+        let enter = bar_hit(&idle, Bar::Open);
+        assert_eq!(enter.x1 - enter.x0, "ENTER".len());
+        assert!(bar.contains("\u{1b}[38;5;16;48;5;245mENTER"));
+        assert!(!bar.contains("\u{1b}[38;5;16;48;5;245m ENTER "));
+        let hot = paint(
+            &About::default(),
+            &Chrome::default(),
+            16,
+            24,
+            None,
+            Some((15, enter.x0)),
+        );
+        let hot_bar = hot.lines.last().unwrap();
+        assert!(hot_bar.contains("\u{1b}[38;5;245;48;5;16mENTER"));
+        assert!(visible(bar).contains("ENTER"));
+    }
+
+    #[test]
+    fn a_labeled_button_after_an_unnamed_key_keeps_one_hit() {
+        let about = About {
+            screen: Screen::Tip,
+            ..About::default()
+        };
+        let frame = paint(&about, &Chrome::default(), 16, 24, None, None);
+        let back = bar_hit(&frame, Bar::Back);
+        let text = visible(frame.lines.last().unwrap());
+        assert!(text.contains("ESC Back"), "{text}");
+        assert_eq!(back.x1 - back.x0, " ESC Back ".len());
+        assert_eq!(
+            frame
+                .hits
+                .iter()
+                .filter(|hit| hit.act == Act::Bar(Bar::Back))
+                .count(),
+            1
+        );
     }
 }
