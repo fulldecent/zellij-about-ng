@@ -154,13 +154,17 @@ impl State {
     fn on_mouse(&mut self, mouse: Mouse) -> bool {
         match mouse {
             Mouse::Hover(line, column) => {
-                let next = Some((line.max(0) as usize, column));
+                let next = if line < 0 {
+                    None
+                } else {
+                    Some((line as usize, column))
+                };
                 let changed = self.pointer != next;
                 self.pointer = next;
                 changed
             }
-            Mouse::LeftClick(line, column) => {
-                let line = line.max(0) as usize;
+            Mouse::LeftClick(line, column) if line >= 0 => {
+                let line = line as usize;
                 self.pointer = Some((line, column));
                 let Some(act) = self.hit_at(line, column) else {
                     return true;
