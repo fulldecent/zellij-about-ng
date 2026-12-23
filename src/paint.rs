@@ -287,11 +287,18 @@ fn key_bar(
 
 fn pieces_of(drawn: &[(Bar, String, String)]) -> Vec<Piece> {
     let mut pieces = Vec::new();
+    let mut previous_key_only = false;
     for (index, (bar, key, label)) in drawn.iter().enumerate() {
         if label.is_empty() {
-            if index > 0 {
+            if previous_key_only {
                 pieces.push(Piece {
                     text: "  ".to_owned(),
+                    key: false,
+                    bar: None,
+                });
+            } else if index > 0 {
+                pieces.push(Piece {
+                    text: " ".to_owned(),
                     key: false,
                     bar: None,
                 });
@@ -301,13 +308,27 @@ fn pieces_of(drawn: &[(Bar, String, String)]) -> Vec<Piece> {
                 key: true,
                 bar: Some(*bar),
             });
+            previous_key_only = true;
             continue;
         }
-        pieces.push(Piece {
-            text: " ".to_owned(),
-            key: false,
-            bar: Some(*bar),
-        });
+        if previous_key_only {
+            pieces.push(Piece {
+                text: " ".to_owned(),
+                key: false,
+                bar: Some(*bar),
+            });
+            pieces.push(Piece {
+                text: " ".to_owned(),
+                key: false,
+                bar: None,
+            });
+        } else {
+            pieces.push(Piece {
+                text: " ".to_owned(),
+                key: false,
+                bar: Some(*bar),
+            });
+        }
         pieces.push(Piece {
             text: key.clone(),
             key: true,
@@ -318,6 +339,7 @@ fn pieces_of(drawn: &[(Bar, String, String)]) -> Vec<Piece> {
             key: false,
             bar: Some(*bar),
         });
+        previous_key_only = false;
     }
     pieces
 }
