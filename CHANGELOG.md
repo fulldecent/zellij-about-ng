@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.1.1](https://github.com/fulldecent/zellij-about-ng/compare/v1.1.0...v1.1.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* classify skipped commits by subject and ignore superseded pending releases ([ede0479](https://github.com/fulldecent/zellij-about-ng/commit/ede04797422346e775aff7af35c7091e9b102a18))
+* ignore a hover that is outside the pane ([8e1d8c1](https://github.com/fulldecent/zellij-about-ng/commit/8e1d8c1b5f8ef4bab5e8269167fc025188ee6977))
+* keep a labeled button continuous after an unnamed key ([791d3bf](https://github.com/fulldecent/zellij-about-ng/commit/791d3bf629eeb62bd52127737fe41930fb189d5e))
+* keep two spaces after an unnamed key ([1dcebf8](https://github.com/fulldecent/zellij-about-ng/commit/1dcebf87c7a2b79aea4c4a18e3e9983e1d53a34e))
+* match mixed-case feat, fix, and perf subjects ([059e6bb](https://github.com/fulldecent/zellij-about-ng/commit/059e6bb150bde3f0d5c9f36a37d426dde29bbf48))
+* refresh the skipped-release baseline and keep tags on main ([e5c6d1c](https://github.com/fulldecent/zellij-about-ng/commit/e5c6d1c999c056521ab9b0e8149cf6535783e8bc))
+* reverse only the key on labeled buttons ([1712566](https://github.com/fulldecent/zellij-about-ng/commit/1712566b4cb6ba01fc5f3b060e2a2958fcde7a5c))
+* skip the release scan when HEAD is already published ([ffa213f](https://github.com/fulldecent/zellij-about-ng/commit/ffa213f8dd3e8b7b137c8045a83aea1558200dac))
+* treat a draft release as still unpublished ([7a1f702](https://github.com/fulldecent/zellij-about-ng/commit/7a1f702737cdc0b1c79e138bf0a7ba182ac7380f))
+* use a published release or the bootstrap tag as the scan baseline ([552638a](https://github.com/fulldecent/zellij-about-ng/commit/552638aef6f898f77a1b850a4d10e124776a63eb))
+* use an unreleased version tag as the bootstrap scan baseline ([19a1402](https://github.com/fulldecent/zellij-about-ng/commit/19a14029b18cb86b68cf10888a93f60b126dbc24))
+
 ## [1.1.0](https://github.com/fulldecent/zellij-about-ng/compare/v1.0.0...v1.1.0) (2026-12-02)
 
 
